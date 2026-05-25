@@ -61,7 +61,7 @@ ETL_Project_Airflow/
 ├── docker-compose.yml
 ├── Dockerfile
 ├── requirements.txt
-├── setup.sh                     # Setup para Linux/Mac
+├── setup.sh                     # Setup para Linux/Mac/WSL2
 ├── setup.bat                    # Setup para Windows
 └── README.md
 ```
@@ -70,49 +70,65 @@ ETL_Project_Airflow/
 
 ## ✅ Requisitos previos
 
+### Windows con WSL2 (recomendado)
+- Windows 10/11 con WSL2 habilitado
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y corriendo
+- Git
+
 ### Linux / Mac
 - Docker Engine 20.10+
 - Docker Compose plugin
 - `sudo` disponible
 - Git
 
-### Windows
-- Windows 10/11 con WSL2 habilitado
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y corriendo
-- Git for Windows (opcional)
-
-> **Nota sobre espacio en disco:** El proyecto requiere al menos 8GB libres para las imágenes Docker. En Linux, si el disco del sistema operativo tiene poco espacio, el script de setup mueve automáticamente Docker a `/home`.
+> **Nota sobre espacio en disco:** El proyecto requiere al menos 8 GB libres para las imágenes Docker. En Linux, si el disco del sistema operativo tiene poco espacio, el script de setup mueve automáticamente Docker a `/home`.
 
 ---
 
-## 🚀 Instalación y ejecución
+## 🚀 Reproducir resultados paso a paso
 
-### Linux / Mac
+### Paso 1 — Instalar Docker Desktop (solo Windows)
+
+1. Descarga [Docker Desktop para Windows](https://www.docker.com/products/docker-desktop/)
+2. Ejecuta el instalador y marca ✅ **Use WSL 2 instead of Hyper-V**
+3. Reinicia Windows
+4. Abre Docker Desktop → **Settings → Resources → WSL Integration**
+   - Activa **"Enable integration with my default WSL distro"**
+   - Activa tu distro (Ubuntu, Debian, etc.) → **Apply & Restart**
+5. Verifica en tu terminal WSL:
 
 ```bash
-git clone https://github.com/tu-usuario/ETL_Project_Airflow.git
+docker --version
+docker compose version
+```
+
+---
+
+### Paso 2 — Clonar el repositorio
+
+```bash
+git clone https://github.com/BayHarborBtchr/ETL_Project_Airflow.git
 cd ETL_Project_Airflow
+```
+
+---
+
+### Paso 3 — Levantar los contenedores
+
+**Linux / Mac / WSL2:**
+
+```bash
 chmod +x setup.sh
-./setup.sh
-```
-
-### Windows (CMD)
-
-```bat
-git clone https://github.com/tu-usuario/ETL_Project_Airflow.git
-cd ETL_Project_Airflow
-setup.bat
-```
-
-### Windows (WSL2)
-
-```bash
-git clone https://github.com/tu-usuario/ETL_Project_Airflow.git
-cd ETL_Project_Airflow
 bash setup.sh
 ```
 
-El script de setup realiza automáticamente:
+**Windows (CMD):**
+
+```bat
+setup.bat
+```
+
+El script realiza automáticamente:
 
 1. Verifica e instala Docker si no está presente
 2. Crea los directorios necesarios con los permisos correctos
@@ -120,30 +136,39 @@ El script de setup realiza automáticamente:
 4. Levanta todos los servicios con `docker compose up`
 5. Espera a que Kafka esté listo y resetea el offset del consumer
 
+Monitorea que todos los servicios estén corriendo (~2-3 minutos):
+
+```bash
+docker compose ps
+```
+
+Todos deben aparecer en estado `running` o `healthy`.
+
 ---
 
-## 🖥️ Uso
+### Paso 4 — Ejecutar el pipeline
 
-### 1. Acceder a Airflow
-
-Abre `http://localhost:8080` en tu navegador.
-
-- Usuario: `admin`
-- Contraseña: `admin`
-
-### 2. Ejecutar el pipeline
-
-En la interfaz de Airflow, activa y dispara el DAG `covid_modular_pipeline`:
+Dispara el DAG desde la terminal:
 
 ```bash
 docker exec -it airflow_webserver airflow dags trigger covid_modular_pipeline
 ```
 
-O desde la UI: busca `covid_modular_pipeline` → botón **Trigger DAG**.
+O desde la UI de Airflow en `http://localhost:8080`:
+- Usuario: `admin` | Contraseña: `admin`
+- Busca `covid_modular_pipeline` → botón **Trigger DAG**
 
-### 3. Ver el dashboard
+---
 
-Abre `http://localhost:8501` mientras el DAG está corriendo. El dashboard se actualiza automáticamente con cada mensaje que llega desde Kafka.
+### Paso 5 — Ver el dashboard
+
+Mientras el DAG está corriendo, abre en tu navegador:
+
+```
+http://localhost:8501
+```
+
+El dashboard se actualiza automáticamente con cada mensaje que llega desde Kafka.
 
 ---
 
