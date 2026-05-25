@@ -1,75 +1,243 @@
-# ETL_Project_First_Delivery
-ETL project analyzing COVID-19 vaccination data in Ecuador aligned with SDG 3 (Good Health and Well-being). The project evaluates territorial vaccination coverage, regional inequalities, and temporal trends using Python, a relational database, SQL, and data visualizations.
+# 🦠 COVID-19 ETL Pipeline — Ecuador
 
-# COVID-19 Vaccination Coverage Analysis in Ecuador  
-### SDG 3 – Good Health and Well-being  
-
-## 📖 Project Overview
-
-This project analyzes COVID-19 vaccination data in Ecuador to evaluate territorial coverage and health equity in alignment with the United Nations Sustainable Development Goal 3 (Good Health and Well-being).
-
-The objective is to assess vaccination progress across provinces and cantons, identify potential regional inequalities, and provide data-driven insights to support public health decision-making.
-
-The project follows a complete ETL pipeline:
-- Data extraction from a CSV dataset
-- Transformation and cleaning using Python
-- Migration into a relational database
-- Exploratory Data Analysis (EDA)
-- Visualization and reporting based exclusively on database queries
+Pipeline de datos end-to-end que extrae, transforma y carga métricas de COVID-19 de Ecuador, transmite los resultados en tiempo real mediante Apache Kafka y los visualiza en un dashboard interactivo con Streamlit.
 
 ---
 
-## 🎯 SDG Alignment
+## 📐 Arquitectura
 
-This project directly contributes to:
+```
+API REST (covid19api)          CSV simulado (DB mock)
+        │                               │
+        └──────────┬────────────────────┘
+                   ▼
+         [Airflow — Orquestador]
+          extract → transform → load → stream
+                                  │          │
+                            PostgreSQL     Kafka
+                           (Star Schema)     │
+                                             ▼
+                                       Streamlit Dashboard
+```
 
-**SDG 3 – Good Health and Well-being**
-- Target 3.8: Achieve universal health coverage
-- Target 3.d: Strengthen capacity for health risk management
+### Componentes
 
-By combining vaccination records with population data, we evaluate:
-- Vaccination coverage rates by province and canton
-- Progress of first, second, and booster doses
-- Geographic disparities in vaccine distribution
-- Temporal evolution of vaccination campaigns
+| Servicio | Tecnología | Puerto |
+|---|---|---|
+| Orquestador | Apache Airflow 2.7.1 | 8080 |
+| Data Warehouse | PostgreSQL 13 | 5432 |
+| Streaming broker | Apache Kafka 7.3.0 | 9092 |
+| Coordinador Kafka | Zookeeper 7.3.0 | 2181 |
+| Dashboard | Streamlit | 8501 |
 
----
+### Modelo dimensional (Star Schema)
 
-## 🏗️ Architecture
+```
+dim_tiempo ──┐
+             ├── fact_covid_metricas
+dim_ubicacion┘
+```
 
-The proposed ETL architecture includes:
-
-1. **Data Ingestion Layer** – CSV dataset
-2. **Transformation Layer** – Data cleaning and validation (Python)
-3. **Storage Layer** – Relational Database (MySQL)
-4. **Data Model** – Structured schema
-5. **Analytics Layer** – SQL-based extraction
-6. **Visualization Layer** – Charts and dashboards generated from DB queries (PowerBI)
-
----
-
-## 🛠️ Technology Stack
-
-- Python
-- MySQL
-- SQL
-- Matplotlib / Seaborn / Power BI
-- Git & GitHub
-
----
-
-## 📊 Key Analyses
-
-- Vaccination coverage rate = (total doses / population) × 100
-- Comparison across regions (Coast, Sierra, Amazon)
-- First vs second vs booster dose distribution
-- Geographic mapping using latitude and longitude
-- Temporal trends of vaccine administration
+- `dim_tiempo`: id_tiempo, fecha_completa, año, mes, dia
+- `dim_ubicacion`: id_ubicacion, pais, provincia
+- `fact_covid_metricas`: id_tiempo, id_ubicacion, casos_nuevos, muertes_diarias, vacunas_diarias
 
 ---
 
-## 📌 Conclusion
+## 📁 Estructura del proyecto
 
-This project demonstrates how data engineering and analytics can support global development objectives by transforming raw public health data into actionable insights aligned with the SDG framework.
+```
+ETL_Project_Airflow/
+├── dags/
+│   └── Airflow_ETL_dag.py       # DAG principal del pipeline
+├── stream/
+│   └── dashboard_streaming.py   # Dashboard Streamlit
+├── dataset/
+│   └── dataset.csv              # Dataset base
+├── covid_pipeline_data/         # Archivos intermedios (generados en runtime)
+│   ├── api_raw.json
+│   ├── csv_raw.csv
+│   └── merged_data.csv
+├── docker-compose.yml
+├── Dockerfile
+├── requirements.txt
+├── setup.sh                     # Setup para Linux/Mac
+├── setup.bat                    # Setup para Windows
+└── README.md
+```
 
 ---
+
+## ✅ Requisitos previos
+
+### Linux / Mac
+- Docker Engine 20.10+
+- Docker Compose plugin
+- `sudo` disponible
+- Git
+
+### Windows
+- Windows 10/11 con WSL2 habilitado
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y corriendo
+- Git for Windows (opcional)
+
+> **Nota sobre espacio en disco:** El proyecto requiere al menos 8GB libres para las imágenes Docker. En Linux, si el disco del sistema operativo tiene poco espacio, el script de setup mueve automáticamente Docker a `/home`.
+
+---
+
+## 🚀 Instalación y ejecución
+
+### Linux / Mac
+
+```bash
+git clone https://github.com/tu-usuario/ETL_Project_Airflow.git
+cd ETL_Project_Airflow
+chmod +x setup.sh
+./setup.sh
+```
+
+### Windows (CMD)
+
+```bat
+git clone https://github.com/tu-usuario/ETL_Project_Airflow.git
+cd ETL_Project_Airflow
+setup.bat
+```
+
+### Windows (WSL2)
+
+```bash
+git clone https://github.com/tu-usuario/ETL_Project_Airflow.git
+cd ETL_Project_Airflow
+bash setup.sh
+```
+
+El script de setup realiza automáticamente:
+
+1. Verifica e instala Docker si no está presente
+2. Crea los directorios necesarios con los permisos correctos
+3. Mueve Docker a `/home` si el disco del OS tiene poco espacio (solo Linux)
+4. Levanta todos los servicios con `docker compose up`
+5. Espera a que Kafka esté listo y resetea el offset del consumer
+
+---
+
+## 🖥️ Uso
+
+### 1. Acceder a Airflow
+
+Abre `http://localhost:8080` en tu navegador.
+
+- Usuario: `admin`
+- Contraseña: `admin`
+
+### 2. Ejecutar el pipeline
+
+En la interfaz de Airflow, activa y dispara el DAG `covid_modular_pipeline`:
+
+```bash
+docker exec -it airflow_webserver airflow dags trigger covid_modular_pipeline
+```
+
+O desde la UI: busca `covid_modular_pipeline` → botón **Trigger DAG**.
+
+### 3. Ver el dashboard
+
+Abre `http://localhost:8501` mientras el DAG está corriendo. El dashboard se actualiza automáticamente con cada mensaje que llega desde Kafka.
+
+---
+
+## 🔄 Etapas del pipeline
+
+```
+extract_api ──┐
+              ├── transform_and_merge ── load_star_schema ── kafka_producer_stream
+extract_db_mock┘
+```
+
+| Tarea | Descripción |
+|---|---|
+| `extract_api` | Consume datos de casos y muertes desde la API pública de COVID-19 |
+| `extract_db_mock` | Simula extracción de una base de datos generando datos de vacunación |
+| `transform_and_merge` | Limpia, une y calcula métricas diarias (diff sobre acumulados) |
+| `load_star_schema` | Carga el modelo dimensional en PostgreSQL |
+| `kafka_producer_stream` | Publica cada registro como mensaje JSON en Kafka |
+
+---
+
+## 🛠️ Solución de problemas comunes
+
+**Airflow no inicia / credenciales no funcionan**
+```bash
+docker exec -it airflow_webserver airflow users delete --username admin
+docker exec -it airflow_webserver airflow users create \
+  --username admin --firstname Admin --lastname User \
+  --role Admin --email admin@example.com --password admin
+```
+
+**Kafka no conecta desde los contenedores**
+
+Verifica que el broker esté corriendo y en la red correcta:
+```bash
+docker compose ps kafka
+docker exec -it covid_dashboard python -c \
+  "from kafka import KafkaConsumer; c = KafkaConsumer(bootstrap_servers=['kafka:29092']); print('OK')"
+```
+
+**Dashboard no muestra datos**
+
+Resetea el offset del consumer y reinicia el dashboard:
+```bash
+docker exec kafka kafka-consumer-groups --bootstrap-server localhost:9092 \
+  --group streamlit-dashboard-group \
+  --reset-offsets --to-earliest \
+  --topic covid_metrics_stream --execute
+docker compose restart dashboard
+```
+
+**Sin espacio en disco (Linux)**
+
+El script de setup lo maneja automáticamente. Si necesitas hacerlo manualmente:
+```bash
+docker system prune -a --volumes
+```
+
+---
+
+## 🔧 Variables de entorno
+
+| Variable | Servicio | Valor por defecto | Descripción |
+|---|---|---|---|
+| `POSTGRES_USER` | postgres | `admin` | Usuario de la base de datos |
+| `POSTGRES_PASSWORD` | postgres | `adminpassword` | Contraseña de la base de datos |
+| `POSTGRES_DB` | postgres | `covid_dw` | Nombre de la base de datos |
+| `KAFKA_BROKER` | dashboard | `kafka:29092` | Dirección del broker Kafka |
+| `_PIP_ADDITIONAL_REQUIREMENTS` | airflow | `kafka-python psycopg2-binary` | Paquetes adicionales de Python |
+
+---
+
+## 📦 Dependencias Python (requirements.txt)
+
+```
+streamlit
+kafka-python
+pandas
+sqlalchemy
+psycopg2-binary
+requests
+```
+
+---
+
+## 🗒️ Notas
+
+- El DAG usa `sequential_executor` (modo standalone de Airflow) — adecuado para desarrollo y demos, no para producción.
+- Los datos de COVID-19 provienen de una API pública y pueden estar desactualizados o tener gaps temporales. El pipeline filtra automáticamente los días sin variación en los acumulados.
+- El tópico de Kafka `covid_metrics_stream` se crea automáticamente al primer mensaje enviado.
+- El volumen `pgdata` persiste los datos de PostgreSQL entre reinicios. Para un reset completo: `docker compose down -v`.
+
+---
+
+## 📄 Licencia
+
+MIT

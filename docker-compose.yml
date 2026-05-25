@@ -1,0 +1,118 @@
+version: '3.8'
+
+services:
+  postgres_dw:
+    image: postgres:13
+    container_name: covid_postgres_dw
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: adminpassword
+      POSTGRES_DB: covid_dw
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - data_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d covid_dw"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  airflow-init:
+    image: apache/airflow:2.7.1
+    container_name: airflow_init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        pip install kafka-python psycopg2-binary &&
+        airflow db migrate &&
+        airflow users delete --username admin || true &&
+        airflow users create \
+          --username admin \
+          --firstname Admin \
+          --lastname User \
+          --role Admin \
+          --email admin@example.com \
+          --password admin
+    environment:
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://admin:adminpassword@postgres_dw:5432/covid_dw
+      - _PIP_ADDITIONAL_REQUIREMENTS=kafka-python psycopg2-binary
+    networks:
+      - data_network
+    depends_on:
+      postgres_dw:
+        condition: service_healthy
+    restart: on-failure
+
+  airflow:
+    image: apache/airflow:2.7.1
+    container_name: airflow_webserver
+    command: airflow standalone
+    ports:
+      - "8080:8080"
+    environment:
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://admin:adminpassword@postgres_dw:5432/covid_dw
+      - _PIP_ADDITIONAL_REQUIREMENTS=kafka-python psycopg2-binary
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./covid_pipeline_data:/home/airflow/covid_pipeline/data
+    networks:
+      - data_network
+    depends_on:
+      postgres_dw:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - data_network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.3.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - data_network
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: covid_dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      - KAFKA_BROKER=kafka:29092
+    depends_on:
+      - kafka
+    networks:
+      - data_network
+
+networks:
+  data_network:
+    driver: bridge
+
+volumes:
+  pgdata:
