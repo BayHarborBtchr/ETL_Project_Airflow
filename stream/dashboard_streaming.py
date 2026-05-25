@@ -14,7 +14,7 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("📊 Monitor COVID-19 en Tiempo Real - Ecuador")
+st.title("Monitor COVID-19 en Tiempo Real - Ecuador")
 st.markdown("Este dashboard consume datos en vivo desde Apache Kafka transmitidos por el pipeline de Airflow.")
 
 col1, col2, col3 = st.columns(3)
